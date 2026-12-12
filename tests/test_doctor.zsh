@@ -59,4 +59,27 @@ assert_contains "$(doctor 2>&1)" "id_piv.pub" "missing public key reported"
 good_fixture; print '  typeset -g POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS=(\n    status\n  )' > $HOME/.p10k.zsh
 assert_contains "$(doctor 2>&1)" "yubikey" "p10k without segment reported"
 
+# Slot-aware doctor check (YK_SSH_SLOT must be exported to reach the doctor subshell).
+good_fixture
+export YK_SSH_SLOT=9c
+make_stub ykman 'printf "Slot 9C (SIGNATURE):\n  Private key type: ECCP384\n  Subject DN: CN=Test\n"'
+out=$(doctor 2>&1); rc=$?
+assert_status 0 $rc "slot 9c configured and present: returns 0"
+assert_not_contains "$out" "[warn]" "slot 9c configured and present: no warn"
+assert_contains "$out" "slot 9c has a key and certificate" "ok message names slot 9c"
+
+good_fixture
+export YK_SSH_SLOT=9c
+out=$(doctor 2>&1); rc=$?
+assert_contains "$out" "[warn]" "slot 9c configured but only 9a present: warns"
+assert_contains "$out" "slot 9c has no key" "warning names the configured slot"
+assert_status 0 $rc "mismatch warns but does not fail (warns never fail yk-doctor)"
+unset YK_SSH_SLOT
+
+good_fixture
+export YK_SSH_SLOT=82
+make_stub ykman 'printf "Slot 82 (RETIRED1):\n  Private key type: ECCP384\n  Subject DN: CN=Test\n"'
+assert_not_contains "$(doctor 2>&1)" "[warn]" "retired slot 82 supported"
+unset YK_SSH_SLOT
+
 finish

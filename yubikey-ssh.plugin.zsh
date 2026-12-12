@@ -9,6 +9,7 @@
 #   YK_SSH_AGENT_SOCK    ssh-agent socket (default: ~/.ssh/agent.sock)
 #   YK_SSH_LIFETIME      default lifetime for yk-add (default: 4h)
 #   YK_SSH_PUBKEY        public key of the YubiKey key (default: ~/.ssh/id_piv.pub)
+#   YK_SSH_SLOT          PIV slot yk-doctor checks (default: 9a)
 #   YK_SSH_STATE_DIR     where the expiry time is kept (default: $XDG_STATE_HOME/yubikey-ssh)
 #   YK_SSH_MANAGE_AGENT  1 = start/use the agent on YK_SSH_AGENT_SOCK, 0 = leave the agent alone
 #   YK_SSH_LOW_SECONDS   prompt segment turns red below this many seconds (default: 900)
@@ -32,6 +33,7 @@ zmodload zsh/datetime 2>/dev/null
   typeset -g YK_SSH_AGENT_SOCK=${YK_SSH_AGENT_SOCK:-$HOME/.ssh/agent.sock}
   typeset -g YK_SSH_LIFETIME=${YK_SSH_LIFETIME:-4h}
   typeset -g YK_SSH_PUBKEY=${YK_SSH_PUBKEY:-$HOME/.ssh/id_piv.pub}
+  typeset -g YK_SSH_SLOT=${YK_SSH_SLOT:-9a}
   typeset -g YK_SSH_STATE_DIR=${YK_SSH_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/yubikey-ssh}
   typeset -g YK_SSH_MANAGE_AGENT=${YK_SSH_MANAGE_AGENT:-1}
   typeset -g YK_SSH_LOW_SECONDS=${YK_SSH_LOW_SECONDS:-900}
@@ -249,11 +251,11 @@ yk-doctor() {
     || _yk_warn "public key ${YK_SSH_PUBKEY:t} not found at $YK_SSH_PUBKEY (run scripts/setup-piv.sh)"
 
   if (( has_ykman )); then
-    local info=$(ykman piv info 2>/dev/null)
-    if [[ $info == *'Slot 9A'*'Subject DN'* ]]; then
-      _yk_ok "YubiKey slot 9a has a key and certificate"
+    local info=$(ykman piv info 2>/dev/null) slot_up=${(U)YK_SSH_SLOT}
+    if [[ $info == *'Slot '$slot_up*'Subject DN'* ]]; then
+      _yk_ok "YubiKey slot $YK_SSH_SLOT has a key and certificate"
     else
-      _yk_warn "no YubiKey found, or slot 9a has no key + certificate (run scripts/setup-piv.sh)"
+      _yk_warn "no YubiKey found, or slot $YK_SSH_SLOT has no key + certificate (run scripts/setup-piv.sh)"
     fi
   fi
 
