@@ -27,7 +27,6 @@ VALID_SLOTS="9a 9c 9d 9e 82 83 84 85 86 87 88 89 8a 8b 8c 8d 8e 8f 90 91 92 93 9
 valid_slot() { case " $VALID_SLOTS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
 SLOT=$(printf '%s' "${YK_SSH_SLOT:-9a}" | tr '[:upper:]' '[:lower:]')
-# shellcheck disable=SC2034  # consumed by the interactive slot prompt (step 4)
 SLOT_GIVEN=""
 while [ $# -gt 0 ]; do
   case $1 in
@@ -35,7 +34,6 @@ while [ $# -gt 0 ]; do
     --slot)
       [ $# -ge 2 ] || { echo "setup-piv.sh: --slot needs a value (9a, 9c, 9d, 9e or 82-95)" >&2; usage >&2; exit 2; }
       SLOT=$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')
-      # shellcheck disable=SC2034  # consumed by the interactive slot prompt (step 4)
       SLOT_GIVEN=1
       shift ;;
     *) echo "setup-piv.sh: unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -132,19 +130,30 @@ echo "Touch policy: ALWAYS = touch every use, CACHED = touch remembered ~15s, NE
 echo "The touch policy cannot be changed later without generating a new key."
 TOUCH_POLICY=$(choose "Touch policy" CACHED NEVER ALWAYS CACHED)
 
-# --- 4/5. key and certificate in slot 9a ----------------------------------------------
-step "4. Key in slot 9a"
-if grep -q 'Slot 9A' <<< "$PIV_INFO"; then
-  echo "Slot 9a already holds a key. Generating a new one destroys it permanently,"
+# --- 4/5. key and certificate in the chosen slot --------------------------------------
+if [ -z "$SLOT_GIVEN" ]; then
+  echo "Slots: 9a PIV Authentication (default), 9c Digital Signature, 9d Key Management,"
+  echo "       9e Card Authentication, 82-95 Retired."
+  printf 'Slot [%s]: ' "$SLOT"
+  read -r reply || reply=""
+  if [ -n "$reply" ]; then
+    SLOT=$(printf '%s' "$reply" | tr '[:upper:]' '[:lower:]')
+    valid_slot "$SLOT" || die "invalid slot '$SLOT' (use 9a, 9c, 9d, 9e or 82-95)"
+  fi
+fi
+step "4. Key in slot $SLOT"
+SLOT_UP=$(printf '%s' "$SLOT" | tr '[:lower:]' '[:upper:]')
+if grep -q "Slot $SLOT_UP" <<< "$PIV_INFO"; then
+  echo "Slot $SLOT already holds a key. Generating a new one destroys it permanently,"
   echo "and every server/GitHub account using the old public key will stop accepting you."
   printf 'Type "overwrite" to continue: '
   read -r reply || reply=""
-  [ "$reply" = overwrite ] || die "aborted, slot 9a left unchanged"
+  [ "$reply" = overwrite ] || die "aborted, slot $SLOT left unchanged"
 fi
-confirm "Generate a $ALGO key in slot 9a (PIN policy $PIN_POLICY, touch policy $TOUCH_POLICY)?" \
+confirm "Generate a $ALGO key in slot $SLOT (PIN policy $PIN_POLICY, touch policy $TOUCH_POLICY)?" \
   || die "aborted, nothing generated"
 ykman piv keys generate --algorithm "$ALGO" --pin-policy "$PIN_POLICY" \
-  --touch-policy "$TOUCH_POLICY" 9a "$TMP/pub.pem"
+  --touch-policy "$TOUCH_POLICY" "$SLOT" "$TMP/pub.pem"
 
 step "5. Certificate"
 echo "SSH only sees PIV keys that have a certificate. It is self-signed; SSH ignores its contents."
@@ -153,15 +162,15 @@ echo "C= must be a two-letter ISO country code (e.g. C=DE), or leave it out."
 printf 'Certificate subject [CN=SSH key]: '
 read -r SUBJECT || SUBJECT=""
 SUBJECT=${SUBJECT:-CN=SSH key}
-ykman piv certificates generate --subject "$SUBJECT" --valid-days 3650 9a "$TMP/pub.pem"
+ykman piv certificates generate --subject "$SUBJECT" --valid-days 3650 "$SLOT" "$TMP/pub.pem"
 
 # --- 6. SSH public key ------------------------------------------------------------------
 step "6. SSH public key"
-ykman piv keys export 9a "$TMP/slot.pem"
+ykman piv keys export "$SLOT" "$TMP/slot.pem"
 EXPECTED=$("$SSH_KEYGEN" -i -m PKCS8 -f "$TMP/slot.pem" | awk '{print $2}')
-# The YubiKey also exposes other keys (e.g. attestation); keep only slot 9a's.
-LINE=$("$SSH_KEYGEN" -D "$LIB" -e 2>/dev/null | awk -v k="$EXPECTED" '$2 == k { print $1 " " $2 " yubikey-piv-9a"; exit }')
-[ -n "$LINE" ] || die "slot 9a key not found via $LIB; check yubico-piv-tool and run again"
+# The YubiKey also exposes other keys (e.g. attestation); keep only this slot's.
+LINE=$("$SSH_KEYGEN" -D "$LIB" -e 2>/dev/null | awk -v k="$EXPECTED" -v c="yubikey-piv-$SLOT" '$2 == k { print $1 " " $2 " " c; exit }')
+[ -n "$LINE" ] || die "slot $SLOT key not found via $LIB; check yubico-piv-tool and run again"
 if [ -e "$PUBKEY" ] && ! confirm "$PUBKEY exists. Overwrite it?"; then
   echo "Not written. Your public key is:"
   echo "$LINE"
