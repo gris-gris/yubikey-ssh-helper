@@ -37,14 +37,19 @@ Three wrong PINs lock PIV (unblock with the PUK). Three wrong PUKs: `ykman piv r
 - **Touch policy**: `ALWAYS` (every use), `CACHED` (remembered ~15 s), `NEVER`.
   It cannot be changed without generating a new key.
 
-## 4. Generate the key in slot 9a
+## 4. Generate the key in a slot
 
-This **destroys** any key already in slot 9a.
+This **destroys** any key already in that slot. `9a` (PIV Authentication) is the usual SSH
+slot; `9c` (Digital Signature) works for a second key, as do `9d`, `9e` and retired `82`–`95`.
+(`scripts/setup-piv.sh --slot <slot>` does this for you.)
 
 ```sh
 ykman piv keys generate --algorithm ECCP384 \
   --pin-policy ONCE --touch-policy CACHED 9a /tmp/9a.pub.pem
 ```
+
+Replace `9a` with your slot in the commands below, including the `yubikey-piv-9a`
+comment in section 6.
 
 ## 5. Create the certificate
 
@@ -55,7 +60,7 @@ ignored by SSH.
 ykman piv certificates generate --subject "CN=Jane Doe,O=Example" --valid-days 3650 \
   9a /tmp/9a.pub.pem
 rm /tmp/9a.pub.pem
-ykman piv info                  # slot 9A shows the key type and Subject DN
+ykman piv info                  # your slot shows the key type and Subject DN
 ```
 
 Escape commas inside values (`O=Example\, Inc.`). `C=` must be a two-letter ISO country
@@ -64,7 +69,7 @@ code or be left out.
 ## 6. Export the SSH public key
 
 The YubiKey exposes more than one key over PKCS#11 (for example an attestation key).
-Keep only slot 9a's:
+Keep only your slot's:
 
 ```sh
 ykman piv keys export 9a /tmp/9a.pem

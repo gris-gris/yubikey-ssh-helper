@@ -38,14 +38,14 @@ prints nothing; use the prompt segment or run `yk-status` yourself. Don't call
 ## GitHub: "Key is invalid. You must supply a key in OpenSSH public key format"
 
 You pasted more than one line. `ssh-keygen -D ... -e` lists every key the YubiKey
-exposes, including an attestation key (often `ssh-rsa`). Paste only the slot 9a key:
+exposes, including an attestation key (often `ssh-rsa`). Paste only your PIV slot's key:
 `cat ~/.ssh/id_piv.pub` must be exactly one line. See
 [setup-yubikey.md](setup-yubikey.md#6-export-the-ssh-public-key).
 
 ## The key doesn't show up at all
 
 PIV keys without a certificate are invisible to PKCS#11. `ykman piv info` must show a
-`Subject DN` under slot 9A; create one with `ykman piv certificates generate`.
+`Subject DN` under your slot (`9A` by default); create one with `ykman piv certificates generate`.
 
 ## PIN blocked
 
