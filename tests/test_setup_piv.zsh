@@ -35,6 +35,7 @@ assert_contains "$out" "No YubiKey" "--slot 9A: reaches device check"
 
 out=$(print -n | $S --slot 82 2>&1); rc=$?
 assert_status 1 $rc "--slot 82 (retired) accepted"
+assert_contains "$out" "No YubiKey" "--slot 82: reaches device check"
 
 $S --slot 99 >/dev/null 2>&1
 assert_status 2 $? "--slot 99 rejected with exit 2"
@@ -44,6 +45,9 @@ assert_contains "$out" "Usage" "--slot 99: prints usage"
 
 $S --slot >/dev/null 2>&1
 assert_status 2 $? "--slot without value exits 2"
+out=$($S --slot 2>&1)
+assert_contains "$out" "needs a value" "--slot without value: explains"
+assert_contains "$out" "Usage" "--slot without value: prints usage"
 
 $S --slot f9 >/dev/null 2>&1
 assert_status 2 $? "--slot f9 exits 2"
@@ -52,5 +56,86 @@ assert_contains "$out" "attestation" "--slot f9: attestation explanation"
 
 out=$($S --help 2>&1)
 assert_contains "$out" "--slot" "--help mentions --slot"
+
+# --- End-to-end of the slot-aware body with a fully stubbed device -------------
+# ykman logs every call to $HOME/ykman.log; piv info output comes from $YKMAN_PIV_INFO.
+make_stub ykman '
+  echo "ykman $*" >> "$HOME/ykman.log"
+  case $1 in
+    info) echo "Firmware version: 5.7.1" ;;
+    piv)
+      case $2 in
+        info) [ -n "$YKMAN_PIV_INFO" ] && printf "%s\n" "$YKMAN_PIV_INFO" ;;
+        keys)
+          for a in "$@"; do :; done
+          case $3 in
+            generate) : > "$a" ;;
+            export) printf "%s\n" "-----BEGIN PUBLIC KEY-----" "X" > "$a" ;;
+          esac ;;
+      esac ;;
+  esac
+'
+make_stub ssh-keygen '
+  if [ "$1" = "-i" ]; then
+    echo "ssh-rsa IMPORTEDBLOB"
+  elif [ "$1" = "-D" ]; then
+    printf "%s\n" "ssh-rsa OTHERBLOB attestation" "ecdsa-sha2-nistp384 IMPORTEDBLOB slot"
+  else
+    echo "384 SHA256:TESTFPR (ECDSA)"
+  fi
+'
+# Keep the script away from the host Homebrew prefix: it prefers
+# $PREFIX/bin/ssh-keygen over PATH, which would bypass the stub.
+export YK_SSH_PREFIX=$HOME/prefix
+
+# A. Success: --slot wins over YK_SSH_SLOT, uppercase retired slot normalized.
+export YKMAN_PIV_INFO='Slot 9A (AUTHENTICATION):
+  Private key type: ECCP384'
+out=$(printf '\n\n\n\n\n\ny\n\n' | YK_SSH_SLOT=9c $S --slot 8A 2>&1); rc=$?
+assert_status 0 $rc "e2e: --slot 8A completes despite YK_SSH_SLOT=9c"
+assert_contains "$(cat $HOME/.ssh/id_piv.pub)" "yubikey-piv-8a" "e2e: pubkey comment follows the slot"
+assert_contains "$(cat $HOME/.ssh/id_piv.pub)" "IMPORTEDBLOB" "e2e: the exported slot key is kept"
+assert_contains "$(cat $HOME/ykman.log)" "piv keys generate" "e2e: key generated"
+assert_contains "$(cat $HOME/ykman.log)" " 8a " "e2e: generation targeted 8a"
+assert_not_contains "$out" "invalid slot" "e2e: no slot errors"
+
+# B. Destructive guard: target slot holds a key; wrong word aborts before generating.
+export YKMAN_PIV_INFO='Slot 9C (SIGNATURE):
+  Private key type: ECCP384
+  Subject DN: CN=Old'
+rm -f $HOME/.ssh/id_piv.pub $HOME/ykman.log
+out=$(printf '\n\n\n\n\n\nnope\n' | $S --slot 9c 2>&1); rc=$?
+assert_status 1 $rc "overwrite guard: wrong word aborts"
+assert_contains "$out" "aborted, slot 9c left unchanged" "overwrite guard: explains and names slot"
+assert_not_contains "$(cat $HOME/ykman.log)" "keys generate" "overwrite guard: nothing generated"
+
+# C. Destructive guard: typing "overwrite" proceeds.
+out=$(printf '\n\n\n\n\n\noverwrite\ny\n\n' | $S --slot 9c 2>&1); rc=$?
+assert_status 0 $rc "overwrite guard: typing overwrite proceeds"
+assert_contains "$(cat $HOME/.ssh/id_piv.pub)" "yubikey-piv-9c" "e2e 9c: pubkey comment follows slot"
+rm -f $HOME/.ssh/id_piv.pub $HOME/ykman.log
+
+# D. Interactive prompt: plain enter keeps the default 9a.
+export YKMAN_PIV_INFO='Slot 9A (AUTHENTICATION):
+  Private key type: ECCP384'
+out=$(printf '\n\n\n\n\n\n\noverwrite\ny\n\n' | $S 2>&1); rc=$?
+assert_status 0 $rc "interactive prompt: enter keeps default 9a"
+assert_contains "$(cat $HOME/.ssh/id_piv.pub)" "yubikey-piv-9a" "prompt default: comment 9a"
+
+# E. Interactive prompt: f9 rejected with the attestation explanation.
+out=$(printf '\n\n\n\n\n\nf9\n' | $S 2>&1); rc=$?
+assert_status 1 $rc "interactive prompt: f9 rejected"
+assert_contains "$out" "attestation" "interactive prompt: f9 explains attestation"
+
+# F. Invalid slots are rejected before ykman runs at all.
+rm -f $HOME/ykman.log
+$S --slot "9a 9c" >/dev/null 2>&1
+assert_status 2 $? "multi-token slot string rejected"
+assert_file_absent $HOME/ykman.log "multi-token slot: ykman never called"
+rm -f $HOME/ykman.log
+$S --slot 99 >/dev/null 2>&1
+assert_status 2 $? "99 still rejected"
+assert_file_absent $HOME/ykman.log "99: ykman never called"
+unset YKMAN_PIV_INFO
 
 finish

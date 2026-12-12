@@ -105,7 +105,7 @@ Set these in `~/.zshrc` **before** the plugin is sourced. All are optional.
 | `YK_SSH_AGENT_SOCK` | `~/.ssh/agent.sock` | Agent socket |
 | `YK_SSH_LIFETIME` | `4h` | Default lifetime for `yk-add` |
 | `YK_SSH_PUBKEY` | `~/.ssh/id_piv.pub` | Public key; `yk-status` uses its fingerprint |
-| `YK_SSH_SLOT` | `9a` | PIV slot `yk-doctor` checks; also `setup-piv.sh`'s default |
+| `YK_SSH_SLOT` | `9a` | PIV slot `yk-doctor` checks; `export` it and `setup-piv.sh` uses it as its default slot too |
 | `YK_SSH_STATE_DIR` | `${XDG_STATE_HOME:-~/.local/state}/yubikey-ssh` | Where the expiry time is kept |
 | `YK_SSH_MANAGE_AGENT` | `1` | `0` = don't start or select an agent; just provide commands and prompt |
 | `YK_SSH_LOW_SECONDS` | `900` | Prompt segment turns red below this |

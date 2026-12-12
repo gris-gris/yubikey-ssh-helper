@@ -31,6 +31,8 @@ setup_tmp_home() {
   export STUB_BIN=$HOME/stubbin
   mkdir -p $HOME/.ssh $STUB_BIN
   export PATH=$STUB_BIN:$PATH
+# Test isolation: the host must not influence slot-dependent assertions.
+unset YK_SSH_SLOT
   typeset -ga _T_HOMES
   _T_HOMES+=($HOME)
 }

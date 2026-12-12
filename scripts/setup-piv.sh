@@ -23,8 +23,18 @@ YK_SSH_PUBKEY.
 EOF
 }
 
-VALID_SLOTS="9a 9c 9d 9e 82 83 84 85 86 87 88 89 8a 8b 8c 8d 8e 8f 90 91 92 93 94 95"
-valid_slot() { case " $VALID_SLOTS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+valid_slot() {
+  case $1 in
+    9a|9c|9d|9e|8[2-9a-f]|9[0-5]) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+slot_reject_msg() {
+  case $1 in
+    f9) printf 'slot f9 (attestation) cannot hold a generated key; use 9a, 9c, 9d, 9e or 82-95' ;;
+    *)  printf "invalid slot '%s' (use 9a, 9c, 9d, 9e or 82-95)" "$1" ;;
+  esac
+}
 
 SLOT=$(printf '%s' "${YK_SSH_SLOT:-9a}" | tr '[:upper:]' '[:lower:]')
 SLOT_GIVEN=""
@@ -42,10 +52,7 @@ while [ $# -gt 0 ]; do
 done
 
 if ! valid_slot "$SLOT"; then
-  case $SLOT in
-    f9) echo "setup-piv.sh: slot f9 (attestation) cannot hold a generated key; use 9a, 9c, 9d, 9e or 82-95" >&2 ;;
-    *)  echo "setup-piv.sh: invalid slot '$SLOT' (use 9a, 9c, 9d, 9e or 82-95)" >&2 ;;
-  esac
+  echo "setup-piv.sh: $(slot_reject_msg "$SLOT")" >&2
   usage >&2
   exit 2
 fi
@@ -138,7 +145,7 @@ if [ -z "$SLOT_GIVEN" ]; then
   read -r reply || reply=""
   if [ -n "$reply" ]; then
     SLOT=$(printf '%s' "$reply" | tr '[:upper:]' '[:lower:]')
-    valid_slot "$SLOT" || die "invalid slot '$SLOT' (use 9a, 9c, 9d, 9e or 82-95)"
+    valid_slot "$SLOT" || die "$(slot_reject_msg "$SLOT")"
   fi
 fi
 step "4. Key in slot $SLOT"

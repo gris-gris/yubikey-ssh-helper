@@ -250,9 +250,27 @@ yk-doctor() {
   [[ -r $YK_SSH_PUBKEY ]] && _yk_ok "public key: $YK_SSH_PUBKEY" \
     || _yk_warn "public key ${YK_SSH_PUBKEY:t} not found at $YK_SSH_PUBKEY (run scripts/setup-piv.sh)"
 
-  if (( has_ykman )); then
-    local info=$(ykman piv info 2>/dev/null) slot_up=${(U)YK_SSH_SLOT}
-    if [[ $info == *'Slot '$slot_up*'Subject DN'* ]]; then
+  local slot=${(L)YK_SSH_SLOT}
+  case $slot in
+    9a|9c|9d|9e|8[2-9a-f]|9[0-5]) ;;
+    f9) _yk_warn "YK_SSH_SLOT=f9 (attestation) cannot hold a generated key; use 9a, 9c, 9d, 9e or 82-95"; slot="" ;;
+    *)  _yk_warn "YK_SSH_SLOT='$YK_SSH_SLOT' is not a valid PIV slot (use 9a, 9c, 9d, 9e or 82-95)"; slot="" ;;
+  esac
+  if (( has_ykman )) && [[ -n $slot ]]; then
+    local info=$(ykman piv info 2>/dev/null) line t slot_up=${(U)slot}
+    local -i in_slot=0 has_cert=0
+    for line in "${(@f)info}"; do
+      t=$line
+      while [[ $t == ' '* ]]; do t=${t# }; done
+      t=${(U)t}
+      if [[ $t == SLOT\ ?* ]]; then
+        if [[ $t == SLOT\ ${slot_up}[^[:alnum:]]* || $t == SLOT\ ${slot_up} ]]; then in_slot=1; else in_slot=0; fi
+      elif (( in_slot )) && [[ $line == *'Subject DN'* ]]; then
+        has_cert=1
+        break
+      fi
+    done
+    if (( has_cert )); then
       _yk_ok "YubiKey slot $YK_SSH_SLOT has a key and certificate"
     else
       _yk_warn "no YubiKey found, or slot $YK_SSH_SLOT has no key + certificate (run scripts/setup-piv.sh)"

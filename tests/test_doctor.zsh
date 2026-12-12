@@ -82,4 +82,31 @@ make_stub ykman 'printf "Slot 82 (RETIRED1):\n  Private key type: ECCP384\n  Sub
 assert_not_contains "$(doctor 2>&1)" "[warn]" "retired slot 82 supported"
 unset YK_SSH_SLOT
 
+# Slot matching is scoped to the configured slot's section of ykman piv info.
+good_fixture
+export YK_SSH_SLOT=9a
+make_stub ykman 'printf "Slot 9A (AUTHENTICATION):\n  Private key type: ECCP384\nSlot 9C (SIGNATURE):\n  Private key type: ECCP384\n  Subject DN: CN=Other\n"'
+out=$(doctor 2>&1)
+assert_contains "$out" "[warn]" "9a without cert + 9c with cert: warns for 9a"
+assert_not_contains "$out" "slot 9a has a key and certificate" "no false ok for 9a"
+
+good_fixture
+export YK_SSH_SLOT=9
+make_stub ykman 'printf "Slot 9A (AUTHENTICATION):\n  Private key type: ECCP384\n  Subject DN: CN=Test\n"'
+assert_contains "$(doctor 2>&1)" "not a valid PIV slot" "prefix slot 9 is rejected"
+
+good_fixture
+export YK_SSH_SLOT=f9
+assert_contains "$(doctor 2>&1)" "attestation" "f9 explains attestation"
+
+good_fixture
+export YK_SSH_SLOT=99
+assert_contains "$(doctor 2>&1)" "not a valid PIV slot" "99 is rejected"
+
+good_fixture
+export YK_SSH_SLOT=9C
+make_stub ykman 'printf "Slot 9C (SIGNATURE):\n  Private key type: ECCP384\n  Subject DN: CN=Test\n"'
+assert_not_contains "$(doctor 2>&1)" "[warn]" "uppercase 9C accepted"
+unset YK_SSH_SLOT
+
 finish
