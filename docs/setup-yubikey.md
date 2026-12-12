@@ -48,8 +48,8 @@ ykman piv keys generate --algorithm ECCP384 \
   --pin-policy ONCE --touch-policy CACHED 9a /tmp/9a.pub.pem
 ```
 
-Replace `9a` with your slot in the commands below, including the `yubikey-piv-9a`
-comment in section 6.
+Replace `9a` with your slot in the commands below, together with its label and the
+`yubikey-piv-9a` comment in section 6.
 
 ## 5. Create the certificate
 
@@ -69,16 +69,19 @@ code or be left out.
 ## 6. Export the SSH public key
 
 The YubiKey exposes more than one key over PKCS#11 (for example an attestation key).
-Keep only your slot's:
+ykcs11 labels each key with its slot's name; keep only your slot's:
 
 ```sh
-ykman piv keys export 9a /tmp/9a.pem
-blob=$(ssh-keygen -i -m PKCS8 -f /tmp/9a.pem | awk '{print $2}')
 ssh-keygen -D /opt/homebrew/lib/libykcs11.dylib -e \
-  | awk -v k="$blob" '$2 == k { print $1 " " $2 " yubikey-piv-9a" }' > ~/.ssh/id_piv.pub
-rm /tmp/9a.pem
+  | awk -v lbl="Public key for PIV Authentication" -v c="yubikey-piv-9a" \
+      '$0 ~ lbl { print $1 " " $2 " " c; exit }' > ~/.ssh/id_piv.pub
 cat ~/.ssh/id_piv.pub           # exactly one line
 ```
+
+Slot labels: `PIV Authentication` (9a), `Digital Signature` (9c), `Key Management`
+(9d), `Card Authentication` (9e), `Retired Key 1`–`Retired Key 20` (82–95). Matching
+by label works for every algorithm; the older `ssh-keygen -i -m PKCS8` conversion
+cannot handle Ed25519.
 
 ## 7. Add it to GitHub
 

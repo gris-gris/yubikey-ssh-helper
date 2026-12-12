@@ -173,11 +173,17 @@ ykman piv certificates generate --subject "$SUBJECT" --valid-days 3650 "$SLOT" "
 
 # --- 6. SSH public key ------------------------------------------------------------------
 step "6. SSH public key"
-ykman piv keys export "$SLOT" "$TMP/slot.pem"
-EXPECTED=$("$SSH_KEYGEN" -i -m PKCS8 -f "$TMP/slot.pem" | awk '{print $2}')
-# The YubiKey also exposes other keys (e.g. attestation); keep only this slot's.
-LINE=$("$SSH_KEYGEN" -D "$LIB" -e 2>/dev/null | awk -v k="$EXPECTED" -v c="yubikey-piv-$SLOT" '$2 == k { print $1 " " $2 " " c; exit }')
-[ -n "$LINE" ] || die "slot $SLOT key not found via $LIB; check yubico-piv-tool and run again"
+# ykcs11 labels every exposed key with its slot's name, so match by label; this
+# works for every algorithm (ssh-keygen -i -m PKCS8 cannot convert Ed25519).
+case $SLOT in
+  9a) LABEL="PIV Authentication" ;;
+  9c) LABEL="Digital Signature" ;;
+  9d) LABEL="Key Management" ;;
+  9e) LABEL="Card Authentication" ;;
+  8[2-9a-f]|9[0-5]) LABEL="Retired Key $(( 16#$SLOT - 16#82 + 1 ))" ;;
+esac
+LINE=$("$SSH_KEYGEN" -D "$LIB" -e 2>/dev/null | awk -v lbl="Public key for $LABEL" -v c="yubikey-piv-$SLOT" '$0 ~ lbl { print $1 " " $2 " " c; exit }')
+[ -n "$LINE" ] || die "no key found for slot $SLOT via $LIB (looked for 'Public key for $LABEL'); check yubico-piv-tool and run again"
 if [ -e "$PUBKEY" ] && ! confirm "$PUBKEY exists. Overwrite it?"; then
   echo "Not written. Your public key is:"
   echo "$LINE"

@@ -14,6 +14,13 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - `YK_SSH_SLOT` (default `9a`): PIV slot `yk-doctor` checks and `setup-piv.sh`
   defaults to.
 
+### Fixed
+
+- `scripts/setup-piv.sh`: writing the public key failed with
+  `unsupported pubkey type 1087` for Ed25519 keys (`ssh-keygen -i -m PKCS8`
+  cannot convert them). The slot key is now identified by its ykcs11 label,
+  which works for every algorithm.
+
 ## [0.1.0]
 
 ### Added

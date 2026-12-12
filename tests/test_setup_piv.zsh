@@ -70,16 +70,22 @@ make_stub ykman '
           for a in "$@"; do :; done
           case $3 in
             generate) : > "$a" ;;
-            export) printf "%s\n" "-----BEGIN PUBLIC KEY-----" "X" > "$a" ;;
           esac ;;
       esac ;;
   esac
 '
 make_stub ssh-keygen '
+  echo "ssh-keygen $*" >> "$HOME/ssh-keygen.log"
   if [ "$1" = "-i" ]; then
-    echo "ssh-rsa IMPORTEDBLOB"
+    echo "do_convert_from_pkcs8: unsupported pubkey type 1087" >&2
+    exit 255
   elif [ "$1" = "-D" ]; then
-    printf "%s\n" "ssh-rsa OTHERBLOB attestation" "ecdsa-sha2-nistp384 IMPORTEDBLOB slot"
+    printf "%s\n" \
+      "ssh-rsa ATTESTBLOB Public key for PIV Attestation" \
+      "ssh-rsa RSA9ABLOB Public key for PIV Authentication" \
+      "ssh-ed25519 ED9CBLOB Public key for Digital Signature" \
+      "ssh-ed25519 ED82BLOB Public key for Retired Key 1" \
+      "ssh-ed25519 ED8ABLOB Public key for Retired Key 9"
   else
     echo "384 SHA256:TESTFPR (ECDSA)"
   fi
@@ -94,7 +100,11 @@ export YKMAN_PIV_INFO='Slot 9A (AUTHENTICATION):
 out=$(printf '\n\n\n\n\n\ny\n\n' | YK_SSH_SLOT=9c $S --slot 8A 2>&1); rc=$?
 assert_status 0 $rc "e2e: --slot 8A completes despite YK_SSH_SLOT=9c"
 assert_contains "$(cat $HOME/.ssh/id_piv.pub)" "yubikey-piv-8a" "e2e: pubkey comment follows the slot"
-assert_contains "$(cat $HOME/.ssh/id_piv.pub)" "IMPORTEDBLOB" "e2e: the exported slot key is kept"
+assert_contains "$(cat $HOME/.ssh/id_piv.pub)" "ED8ABLOB" "e2e: pubkey is the slot's labeled key (Retired Key 9, not Retired Key 1)"
+assert_not_contains "$(cat $HOME/.ssh/id_piv.pub)" "ED82BLOB" "e2e: Retired Key 1's key is not picked"
+assert_not_contains "$(cat $HOME/.ssh/id_piv.pub)" "ATTESTBLOB" "e2e: attestation key is not picked"
+assert_contains "$(cat $HOME/ssh-keygen.log)" " -D " "e2e: keys listed via PKCS#11"
+assert_not_contains "$(cat $HOME/ssh-keygen.log)" " -i " "e2e: no ssh-keygen -i PKCS8 conversion (breaks on Ed25519)"
 assert_contains "$(cat $HOME/ykman.log)" "piv keys generate" "e2e: key generated"
 assert_contains "$(cat $HOME/ykman.log)" " 8a " "e2e: generation targeted 8a"
 assert_not_contains "$out" "invalid slot" "e2e: no slot errors"
@@ -113,7 +123,8 @@ assert_not_contains "$(cat $HOME/ykman.log)" "keys generate" "overwrite guard: n
 out=$(printf '\n\n\n\n\n\noverwrite\ny\n\n' | $S --slot 9c 2>&1); rc=$?
 assert_status 0 $rc "overwrite guard: typing overwrite proceeds"
 assert_contains "$(cat $HOME/.ssh/id_piv.pub)" "yubikey-piv-9c" "e2e 9c: pubkey comment follows slot"
-rm -f $HOME/.ssh/id_piv.pub $HOME/ykman.log
+assert_contains "$(cat $HOME/.ssh/id_piv.pub)" "ED9CBLOB" "e2e 9c: Digital Signature label matched"
+rm -f $HOME/.ssh/id_piv.pub $HOME/ykman.log $HOME/ssh-keygen.log
 
 # D. Interactive prompt: plain enter keeps the default 9a.
 export YKMAN_PIV_INFO='Slot 9A (AUTHENTICATION):
@@ -121,6 +132,8 @@ export YKMAN_PIV_INFO='Slot 9A (AUTHENTICATION):
 out=$(printf '\n\n\n\n\n\n\noverwrite\ny\n\n' | $S 2>&1); rc=$?
 assert_status 0 $rc "interactive prompt: enter keeps default 9a"
 assert_contains "$(cat $HOME/.ssh/id_piv.pub)" "yubikey-piv-9a" "prompt default: comment 9a"
+assert_contains "$(cat $HOME/.ssh/id_piv.pub)" "RSA9ABLOB" "prompt default: PIV Authentication label matched"
+rm -f $HOME/ssh-keygen.log
 
 # E. Interactive prompt: f9 rejected with the attestation explanation.
 out=$(printf '\n\n\n\n\n\nf9\n' | $S 2>&1); rc=$?
