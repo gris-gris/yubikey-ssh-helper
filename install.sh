@@ -151,17 +151,22 @@ else
   fi
   cat "$TMP/block" >> "$TMP/zshrc"
 fi
+# shellcheck disable=SC2088  # tilde is the user-facing display form
 write_if_changed "$ZSHRC" "$TMP/zshrc" "~/.zshrc"
 
 # --- 4. ~/.p10k.zsh segment --------------------------------------------------------
 if [ "$NO_P10K" = 1 ]; then
-  say "~/.p10k.zsh: skipped (--no-p10k)"
+  # shellcheck disable=SC2088  # tilde is the user-facing display form
+  say '~/.p10k.zsh: skipped (--no-p10k)'
 elif [ ! -f "$P10K" ]; then
-  say "~/.p10k.zsh: not found, skipping the prompt segment"
+  # shellcheck disable=SC2088  # tilde is the user-facing display form
+  say '~/.p10k.zsh: not found, skipping the prompt segment'
 elif grep -qxF "$P10K_LINE" "$P10K"; then
-  say "~/.p10k.zsh: yubikey segment already installed"
+  # shellcheck disable=SC2088  # tilde is the user-facing display form
+  say '~/.p10k.zsh: yubikey segment already installed'
 elif grep -Eq '^[[:space:]]*yubikey([[:space:]]|$)' "$P10K"; then
-  say "~/.p10k.zsh: yubikey already listed, leaving as is"
+  # shellcheck disable=SC2088  # tilde is the user-facing display form
+  say '~/.p10k.zsh: yubikey already listed, leaving as is'
 elif grep -Eq "$P10K_OPEN_RE" "$P10K"; then
   # The regex goes through ENVIRON: awk -v would eat the backslash in \(.
   P10K_OPEN_RE="$P10K_OPEN_RE" awk -v line="$P10K_LINE" '
@@ -169,9 +174,11 @@ elif grep -Eq "$P10K_OPEN_RE" "$P10K"; then
     { print }
     !done && $0 ~ re { print line; done = 1 }
   ' "$P10K" > "$TMP/p10k"
+  # shellcheck disable=SC2088  # tilde is the user-facing display form
   write_if_changed "$P10K" "$TMP/p10k" "~/.p10k.zsh"
 else
-  say "~/.p10k.zsh: POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS not found;"
+  # shellcheck disable=SC2088  # tilde is the user-facing display form
+  say '~/.p10k.zsh: POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS not found;'
   say "  add 'yubikey' to your right prompt elements by hand."
 fi
 
@@ -202,6 +209,7 @@ for f in "$ZSHRC" "$HOME/.zprofile"; do
   for n in $(omz_ssh_agent_lines "$f"); do
     warn "${f/#$HOME/~}:$n enables the oh-my-zsh ssh-agent plugin; it starts a second agent without the PKCS#11 allowlist. Remove ssh-agent from plugins=(...)."
   done
+  # shellcheck disable=SC2013  # iterating line numbers, not content
   for n in $(grep -nE '^[^#]*ssh-agent( |$|\))' "$f" | grep -vE 'plugins=|# yubikey-ssh|-P ' | cut -d: -f1); do
     warn "${f/#$HOME/~}:$n starts or configures another ssh-agent; remove it so SSH_AUTH_SOCK points at the yubikey-ssh agent."
   done

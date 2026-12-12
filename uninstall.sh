@@ -64,11 +64,13 @@ if [ -f "$ZSHRC" ]; then
     { print }
     END { if (pending) print "" }
   ' "$ZSHRC" > "$TMP/zshrc"
+  # shellcheck disable=SC2088  # tilde is the user-facing display form
   apply "$ZSHRC" "$TMP/zshrc" "~/.zshrc"
 fi
 
 if [ -f "$P10K" ]; then
   grep -vxF "$P10K_LINE" "$P10K" > "$TMP/p10k" || true
+  # shellcheck disable=SC2088  # tilde is the user-facing display form
   apply "$P10K" "$TMP/p10k" "~/.p10k.zsh"
 fi
 

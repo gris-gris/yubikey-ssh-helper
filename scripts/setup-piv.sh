@@ -110,7 +110,7 @@ TOUCH_POLICY=$(choose "Touch policy" CACHED NEVER ALWAYS CACHED)
 
 # --- 4/5. key and certificate in slot 9a ----------------------------------------------
 step "4. Key in slot 9a"
-if printf '%s\n' "$PIV_INFO" | grep -q 'Slot 9A'; then
+if grep -q 'Slot 9A' <<< "$PIV_INFO"; then
   echo "Slot 9a already holds a key. Generating a new one destroys it permanently,"
   echo "and every server/GitHub account using the old public key will stop accepting you."
   printf 'Type "overwrite" to continue: '
@@ -142,7 +142,11 @@ if [ -e "$PUBKEY" ] && ! confirm "$PUBKEY exists. Overwrite it?"; then
   echo "Not written. Your public key is:"
   echo "$LINE"
 else
-  [ -d "$(dirname "$PUBKEY")" ] || mkdir -m 700 -p "$(dirname "$PUBKEY")"
+  PUBKEY_DIR=$(dirname "$PUBKEY")
+  if [ ! -d "$PUBKEY_DIR" ]; then
+    mkdir -p "$PUBKEY_DIR"
+    chmod 700 "$PUBKEY_DIR"
+  fi
   printf '%s\n' "$LINE" > "$PUBKEY"
   chmod 644 "$PUBKEY"
   echo "Wrote $PUBKEY"
