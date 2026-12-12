@@ -1,32 +1,56 @@
 #!/usr/bin/env bash
 # Guided one-time YubiKey PIV setup for SSH: PIN/PUK/management key, a key in
-# slot 9a with a self-signed certificate, and the SSH public key file.
-# Every step that changes the YubiKey asks first (default: No).
+# a PIV slot (default 9a) with a self-signed certificate, and the SSH public
+# key file. Every step that changes the YubiKey asks first (default: No).
 set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: scripts/setup-piv.sh [--help]
+Usage: scripts/setup-piv.sh [--slot <slot>] [--help]
 
 Walks you through preparing a YubiKey (firmware 5+) for SSH via PIV:
   1. shows the YubiKey and its PIV status
   2. optionally changes the PIN, PUK and management key
   3. lets you choose algorithm, PIN policy and touch policy
-  4. generates a key in slot 9a (asks before overwriting an existing one)
+  4. generates a key in slot 9a by default (--slot accepts 9a, 9c, 9d, 9e
+     or 82-95); asks before overwriting an existing key
   5. creates a self-signed certificate (needed for SSH to see the key)
   6. writes the SSH public key to $YK_SSH_PUBKEY (default ~/.ssh/id_piv.pub)
   7. prints how to add the key to GitHub and use it for commit signing
 
-Environment: YK_SSH_PREFIX / HOMEBREW_PREFIX, YK_SSH_PKCS11_LIB, YK_SSH_PUBKEY.
+Environment: YK_SSH_SLOT, YK_SSH_PREFIX / HOMEBREW_PREFIX, YK_SSH_PKCS11_LIB,
+YK_SSH_PUBKEY.
 EOF
 }
 
-for arg in "$@"; do
-  case $arg in
+VALID_SLOTS="9a 9c 9d 9e 82 83 84 85 86 87 88 89 8a 8b 8c 8d 8e 8f 90 91 92 93 94 95"
+valid_slot() { case " $VALID_SLOTS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+
+SLOT=$(printf '%s' "${YK_SSH_SLOT:-9a}" | tr '[:upper:]' '[:lower:]')
+# shellcheck disable=SC2034  # consumed by the interactive slot prompt (step 4)
+SLOT_GIVEN=""
+while [ $# -gt 0 ]; do
+  case $1 in
     --help|-h) usage; exit 0 ;;
-    *) echo "setup-piv.sh: unknown option: $arg" >&2; usage >&2; exit 2 ;;
+    --slot)
+      [ $# -ge 2 ] || { echo "setup-piv.sh: --slot needs a value (9a, 9c, 9d, 9e or 82-95)" >&2; usage >&2; exit 2; }
+      SLOT=$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')
+      # shellcheck disable=SC2034  # consumed by the interactive slot prompt (step 4)
+      SLOT_GIVEN=1
+      shift ;;
+    *) echo "setup-piv.sh: unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
+  shift
 done
+
+if ! valid_slot "$SLOT"; then
+  case $SLOT in
+    f9) echo "setup-piv.sh: slot f9 (attestation) cannot hold a generated key; use 9a, 9c, 9d, 9e or 82-95" >&2 ;;
+    *)  echo "setup-piv.sh: invalid slot '$SLOT' (use 9a, 9c, 9d, 9e or 82-95)" >&2 ;;
+  esac
+  usage >&2
+  exit 2
+fi
 
 if [ -n "${YK_SSH_PREFIX:-}" ]; then PREFIX=$YK_SSH_PREFIX
 elif [ -n "${HOMEBREW_PREFIX:-}" ]; then PREFIX=$HOMEBREW_PREFIX
